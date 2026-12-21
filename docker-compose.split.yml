@@ -1,0 +1,21 @@
+# EXAMPLE (not exercised in CI): Identity extracted into its own service.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.split.yml up --build
+# Both services keep talking to the same Postgres but only touch their own schemas.
+services:
+  api:
+    environment:
+      CPO_ENABLED_DOMAINS: audit,auth,rbac,module_registry
+      CPO_REMOTE_IDENTITY_URL: http://identity:8000
+      CPO_SERVICE_NAME: cpo
+      CPO_SERVICE_SECRET: change-me-outgoing
+      CPO_SERVICE_SECRETS: '{"identity":"change-me-identity"}'
+  identity:
+    build: {context: ., args: {ENABLED_DOMAINS: identity}}
+    environment:
+      CPO_DATABASE_URL: postgresql+psycopg://cpo:cpo@db:5432/cpo
+      CPO_ENABLED_DOMAINS: identity
+      CPO_REMOTE_AUDIT_URL: http://api:8000
+      CPO_SERVICE_NAME: identity
+      CPO_SERVICE_SECRET: change-me-identity
+      CPO_SERVICE_SECRETS: '{"cpo":"change-me-outgoing"}'
+    depends_on: [api]

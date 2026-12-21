@@ -1,0 +1,125 @@
+import uuid
+
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import ConflictError, NotFoundError
+from app.domains.audit.interface import AuditEvent, get_audit
+from app.domains.identity.interface import get_identity
+from app.domains.rbac.derived import PermissionDerivations
+from app.domains.rbac.models import Permission, Role
+from app.domains.rbac.repository import RbacRepository
+from app.domains.rbac.schemas import PermissionCreate, PermissionRead, RoleCreate, RoleRead
+
+# ASSUMPTION: baseline permissions seeded when bootstrapping the first admin.
+DEFAULT_PERMISSIONS = {
+    "rbac.manage": "Manage roles, permissions and role assignments",
+    "module_registry.manage": "Manage the module registry",
+    "oee.access": "Open the OEE module",
+    "productivity.access": "Open the Productivity module",
+    "ipmans.access": "Open the IPMANS module",
+}
+ADMIN_ROLE = "admin"
+
+
+def _uuid(value: str, what: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except (ValueError, AttributeError, TypeError):
+        raise NotFoundError(f"{what} not found") from None
+
+
+def _perm_dto(p: Permission) -> PermissionRead:
+    return PermissionRead(id=str(p.id), code=p.code, description=p.description)
+
+
+class RbacService(PermissionDerivations):
+    def __init__(self, session: Session) -> None:
+        self._repo = RbacRepository(session)
+        self._identity = get_identity(session)
+        self._audit = get_audit(session)
+
+    # ---- queries
+    def get_permissions(self, user_id: str) -> set[str]:
+        return set(self._repo.user_permission_codes(user_id))
+
+    def list_permissions(self) -> list[PermissionRead]:
+        return [_perm_dto(p) for p in self._repo.list_permissions()]
+
+    def list_roles(self) -> list[RoleRead]:
+        codes = self._repo.role_permission_codes()
+        return [
+            RoleRead(
+                id=str(r.id), name=r.name, description=r.description, is_system=r.is_system,
+                permissions=sorted(codes.get(r.id, [])),
+            )
+            for r in self._repo.list_roles()
+        ]
+
+    def _role_dto(self, role_id: uuid.UUID) -> RoleRead:
+        return next(r for r in self.list_roles() if r.id == str(role_id))
+
+    # ---- commands
+    def create_permission(self, data: PermissionCreate, actor_id: str | None = None) -> PermissionRead:
+        if self._repo.get_permission_by_code(data.code):
+            raise ConflictError("Permission already exists", code="permission_exists")
+        perm = self._repo.add_permission(Permission(**data.model_dump()))
+        self._audit.record(AuditEvent(action="rbac.permission_created", actor_id=actor_id,
+                                      resource_type="permission", resource_id=str(perm.id),
+                                      details={"code": perm.code}))
+        return _perm_dto(perm)
+
+    def create_role(self, data: RoleCreate, actor_id: str | None = None) -> RoleRead:
+        if self._repo.get_role_by_name(data.name):
+            raise ConflictError("Role already exists", code="role_exists")
+        role = self._repo.add_role(Role(**data.model_dump()))
+        self._audit.record(AuditEvent(action="rbac.role_created", actor_id=actor_id,
+                                      resource_type="role", resource_id=str(role.id)))
+        return self._role_dto(role.id)
+
+    def set_role_permissions(self, role_id: str, codes: list[str], actor_id: str | None = None) -> RoleRead:
+        role = self._repo.get_role(_uuid(role_id, "Role"))
+        if not role:
+            raise NotFoundError("Role not found")
+        wanted = sorted(set(codes))
+        perms = self._repo.get_permissions_by_codes(wanted)
+        missing = set(wanted) - {p.code for p in perms}
+        if missing:
+            raise NotFoundError("Unknown permission codes", code="permission_not_found",
+                                details=sorted(missing))
+        self._repo.set_role_permissions(role.id, [p.id for p in perms])
+        self._audit.record(AuditEvent(action="rbac.role_permissions_set", actor_id=actor_id,
+                                      resource_type="role", resource_id=str(role.id),
+                                      details={"permissions": wanted}))
+        return self._role_dto(role.id)
+
+    def assign_roles(self, user_id: str, role_ids: list[str], actor_id: str | None = None) -> list[str]:
+        if not self._identity.get_user(user_id):  # validate the reference via the interface
+            raise NotFoundError("User not found")
+        ids = list({_uuid(r, "Role") for r in role_ids})
+        if len(self._repo.get_roles(ids)) != len(ids):
+            raise NotFoundError("One or more roles not found", code="role_not_found")
+        self._repo.set_user_roles(user_id, ids)
+        self._audit.record(AuditEvent(action="rbac.user_roles_set", actor_id=actor_id,
+                                      resource_type="user", resource_id=user_id,
+                                      details={"role_ids": sorted(str(i) for i in ids)}))
+        return sorted(str(i) for i in ids)
+
+    def bootstrap_admin(self, user_id: str) -> None:
+        """Idempotent: seed baseline permissions, ensure the system 'admin' role has every
+        permission, and attach it to the user."""
+        if not self._identity.get_user(user_id):
+            raise NotFoundError("User not found")
+        for code, description in DEFAULT_PERMISSIONS.items():
+            if not self._repo.get_permission_by_code(code):
+                self._repo.add_permission(Permission(code=code, description=description))
+        role = self._repo.get_role_by_name(ADMIN_ROLE) or self._repo.add_role(
+            Role(name=ADMIN_ROLE, description="Full access", is_system=True)
+        )
+        self._repo.set_role_permissions(role.id, [p.id for p in self._repo.list_permissions()])
+        current = self._repo.user_role_ids(user_id)
+        if role.id not in current:
+            self._repo.set_user_roles(user_id, [*current, role.id])
+        self._audit.record(AuditEvent(action="rbac.bootstrap_admin", resource_type="user", resource_id=user_id))
+
+
+__all__ = ["RbacService", "DEFAULT_PERMISSIONS"]

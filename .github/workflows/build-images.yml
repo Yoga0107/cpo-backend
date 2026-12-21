@@ -1,0 +1,28 @@
+# Independent build pipeline per deployable. TODO(decision): deploy target and per-domain path
+# filters (Kubernetes is not approved; keep deploy steps target-agnostic until decided).
+name: build-images
+on:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: {contents: read, packages: write}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: monolith, domains: "*"}
+          - {name: identity, domains: "identity"}
+          - {name: audit, domains: "audit"}
+          - {name: auth-rbac-registry, domains: "auth,rbac,module_registry"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with: {registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}"}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: ENABLED_DOMAINS=${{ matrix.domains }}
+          tags: ghcr.io/${{ github.repository }}/cpo-${{ matrix.name }}:${{ github.sha }}
