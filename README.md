@@ -11,4 +11,4 @@ CPO_NEW_USER_PASSWORD='at-least-12-chars' python -m app.cli create-user \
 pip install -r requirements-dev.txt && pytest
 ```
 Endpoints (all under `/api/v1`): `/auth/{login,logout,me,password/forgot}`, `/rbac/*`,
-`/modules/review` and `/modules`, `/health`, `/health/ready`; `/metrics` at the root.
+`/plants`, `/user-management/*`, `/modules/review?plant_id=` and `/modules`, `/health`, `/health/ready`; `/metrics` at the root.

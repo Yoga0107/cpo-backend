@@ -39,10 +39,25 @@ class RolePermission(Base):
 class UserRole(Base):
     __tablename__ = "user_roles"
 
-    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)  # reference, no FK
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     role_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("rbac.roles.id", ondelete="CASCADE"), primary_key=True
     )
 
 
-__all__ = ["Base", "Permission", "Role", "RolePermission", "UserRole"]
+class UserPlant(Base):
+    __tablename__ = "user_plants"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    plant_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class UserPlantModule(Base):
+    __tablename__ = "user_plant_modules"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    plant_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    module_key: Mapped[str] = mapped_column(String(32), primary_key=True)
+
+
+__all__ = ["Base", "Permission", "Role", "RolePermission", "UserRole", "UserPlant", "UserPlantModule"]

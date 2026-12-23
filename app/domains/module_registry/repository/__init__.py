@@ -25,6 +25,9 @@ class ModuleRepository:
         )
         return list(self._s.scalars(stmt.order_by(Module.key)))
 
+    def keys_in(self, keys: list[str]) -> set[str]:
+        return set(self._s.scalars(select(Module.key).where(Module.key.in_(keys))))
+
     def flush(self) -> None:
         self._s.flush()
 

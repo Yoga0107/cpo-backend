@@ -10,13 +10,14 @@ from app.domains.rbac.models import Permission, Role
 from app.domains.rbac.repository import RbacRepository
 from app.domains.rbac.schemas import PermissionCreate, PermissionRead, RoleCreate, RoleRead
 
-# ASSUMPTION: baseline permissions seeded when bootstrapping the first admin.
 DEFAULT_PERMISSIONS = {
     "rbac.manage": "Manage roles, permissions and role assignments",
     "module_registry.manage": "Manage the module registry",
     "oee.access": "Open the OEE module",
     "productivity.access": "Open the Productivity module",
     "ipmans.access": "Open the IPMANS module",
+    "plant.manage": "Manage plants",
+    "user_management.manage": "Manage users, plant assignments and module access",
 }
 ADMIN_ROLE = "admin"
 
@@ -38,9 +39,20 @@ class RbacService(PermissionDerivations):
         self._identity = get_identity(session)
         self._audit = get_audit(session)
 
-    # ---- queries
-    def get_permissions(self, user_id: str) -> set[str]:
-        return set(self._repo.user_permission_codes(user_id))
+    def get_permissions(self, user_id: str, plant_id: str | None = None) -> set[str]:
+        perms = set(self._repo.user_permission_codes(user_id))
+        if plant_id and self._repo.is_member(user_id, plant_id):
+            perms |= {self.module_permission(k) for k in self._repo.user_module_keys(user_id, plant_id)}
+        return perms
+
+    def get_user_plants(self, user_id: str) -> list[str]:
+        return self._repo.user_plant_ids(user_id)
+
+    def is_member(self, user_id: str, plant_id: str) -> bool:
+        return self._repo.is_member(user_id, plant_id)
+
+    def get_user_access(self, user_ids: list[str]) -> dict[str, dict[str, list[str]]]:
+        return self._repo.access_for_users(user_ids)
 
     def list_permissions(self) -> list[PermissionRead]:
         return [_perm_dto(p) for p in self._repo.list_permissions()]
@@ -58,7 +70,6 @@ class RbacService(PermissionDerivations):
     def _role_dto(self, role_id: uuid.UUID) -> RoleRead:
         return next(r for r in self.list_roles() if r.id == str(role_id))
 
-    # ---- commands
     def create_permission(self, data: PermissionCreate, actor_id: str | None = None) -> PermissionRead:
         if self._repo.get_permission_by_code(data.code):
             raise ConflictError("Permission already exists", code="permission_exists")
@@ -93,7 +104,7 @@ class RbacService(PermissionDerivations):
         return self._role_dto(role.id)
 
     def assign_roles(self, user_id: str, role_ids: list[str], actor_id: str | None = None) -> list[str]:
-        if not self._identity.get_user(user_id):  # validate the reference via the interface
+        if not self._identity.get_user(user_id):
             raise NotFoundError("User not found")
         ids = list({_uuid(r, "Role") for r in role_ids})
         if len(self._repo.get_roles(ids)) != len(ids):
@@ -104,9 +115,16 @@ class RbacService(PermissionDerivations):
                                       details={"role_ids": sorted(str(i) for i in ids)}))
         return sorted(str(i) for i in ids)
 
+    def set_user_plant_access(
+        self, user_id: str, assignments: dict[str, list[str]], actor_id: str | None = None
+    ) -> None:
+        normalized = {p: sorted(set(keys)) for p, keys in assignments.items()}
+        self._repo.replace_user_plant_access(user_id, normalized)
+        self._audit.record(AuditEvent(action="rbac.user_plant_access_set", actor_id=actor_id,
+                                      resource_type="user", resource_id=user_id,
+                                      details={"assignments": normalized}))
+
     def bootstrap_admin(self, user_id: str) -> None:
-        """Idempotent: seed baseline permissions, ensure the system 'admin' role has every
-        permission, and attach it to the user."""
         if not self._identity.get_user(user_id):
             raise NotFoundError("User not found")
         for code, description in DEFAULT_PERMISSIONS.items():

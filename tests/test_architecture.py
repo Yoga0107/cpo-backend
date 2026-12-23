@@ -1,11 +1,10 @@
-"""Executable Hard Rules: domain isolation, schema-per-domain, no cross-schema FKs."""
 import ast
 from pathlib import Path
 
 from tests.conftest import BASES
 
 APP = Path(__file__).resolve().parent.parent / "app"
-EXEMPT = {APP / "main.py"}  # composition root mounts routers by name
+EXEMPT = {APP / "main.py"}
 
 
 def _violations(path: Path, own_domain: str | None) -> list[str]:
@@ -53,5 +52,5 @@ def test_each_domain_has_its_own_schema_and_no_cross_schema_fks():
 
 
 def test_every_domain_exposes_an_interface_module():
-    for name in ("audit", "identity", "auth", "rbac"):
+    for name in ("audit", "identity", "auth", "rbac", "plant", "module_registry"):
         assert (APP / "domains" / name / "interface.py").exists()

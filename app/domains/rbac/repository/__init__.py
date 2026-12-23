@@ -3,14 +3,15 @@ import uuid
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.domains.rbac.models import Permission, Role, RolePermission, UserRole
+from app.domains.rbac.models import (
+    Permission, Role, RolePermission, UserPlant, UserPlantModule, UserRole,
+)
 
 
 class RbacRepository:
     def __init__(self, session: Session) -> None:
         self._s = session
 
-    # permissions
     def add_permission(self, p: Permission) -> Permission:
         self._s.add(p)
         self._s.flush()
@@ -25,7 +26,6 @@ class RbacRepository:
     def list_permissions(self) -> list[Permission]:
         return list(self._s.scalars(select(Permission).order_by(Permission.code)))
 
-    # roles
     def add_role(self, r: Role) -> Role:
         self._s.add(r)
         self._s.flush()
@@ -59,7 +59,6 @@ class RbacRepository:
         self._s.add_all(RolePermission(role_id=role_id, permission_id=pid) for pid in permission_ids)
         self._s.flush()
 
-    # user <-> role
     def user_role_ids(self, user_id: str) -> list[uuid.UUID]:
         return list(self._s.scalars(select(UserRole.role_id).where(UserRole.user_id == user_id)))
 
@@ -77,6 +76,43 @@ class RbacRepository:
             .distinct()
         )
         return list(self._s.scalars(stmt))
+
+    def user_plant_ids(self, user_id: str) -> list[str]:
+        stmt = select(UserPlant.plant_id).where(UserPlant.user_id == user_id).order_by(UserPlant.plant_id)
+        return list(self._s.scalars(stmt))
+
+    def is_member(self, user_id: str, plant_id: str) -> bool:
+        return self._s.get(UserPlant, (user_id, plant_id)) is not None
+
+    def user_module_keys(self, user_id: str, plant_id: str) -> list[str]:
+        stmt = select(UserPlantModule.module_key).where(
+            UserPlantModule.user_id == user_id, UserPlantModule.plant_id == plant_id
+        )
+        return list(self._s.scalars(stmt))
+
+    def replace_user_plant_access(self, user_id: str, assignments: dict[str, list[str]]) -> None:
+        self._s.execute(delete(UserPlantModule).where(UserPlantModule.user_id == user_id))
+        self._s.execute(delete(UserPlant).where(UserPlant.user_id == user_id))
+        self._s.add_all(UserPlant(user_id=user_id, plant_id=p) for p in assignments)
+        self._s.add_all(
+            UserPlantModule(user_id=user_id, plant_id=p, module_key=k)
+            for p, keys in assignments.items()
+            for k in keys
+        )
+        self._s.flush()
+
+    def access_for_users(self, user_ids: list[str]) -> dict[str, dict[str, list[str]]]:
+        out: dict[str, dict[str, list[str]]] = {u: {} for u in user_ids}
+        for user_id, plant_id in self._s.execute(
+            select(UserPlant.user_id, UserPlant.plant_id).where(UserPlant.user_id.in_(user_ids))
+        ):
+            out[user_id][plant_id] = []
+        for user_id, plant_id, key in self._s.execute(
+            select(UserPlantModule.user_id, UserPlantModule.plant_id, UserPlantModule.module_key)
+            .where(UserPlantModule.user_id.in_(user_ids))
+        ):
+            out[user_id].setdefault(plant_id, []).append(key)
+        return {u: {p: sorted(k) for p, k in sorted(plants.items())} for u, plants in out.items()}
 
 
 __all__ = ["RbacRepository"]

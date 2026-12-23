@@ -13,10 +13,11 @@ from app.domains.audit.models import Base as AuditBase
 from app.domains.auth.models import Base as AuthBase
 from app.domains.identity.models import Base as IdentityBase
 from app.domains.module_registry.models import Base as ModuleRegistryBase
+from app.domains.plant.models import Base as PlantBase
 from app.domains.rbac.models import Base as RbacBase
 from app.main import create_app
 
-BASES = [AuditBase, IdentityBase, AuthBase, RbacBase, ModuleRegistryBase]
+BASES = [AuditBase, IdentityBase, AuthBase, RbacBase, PlantBase, ModuleRegistryBase]
 SCHEMAS = {b.metadata.schema: None for b in BASES}
 SERVICE_SECRETS = {"cpo-test": "s3cret", "workforce_attendance": "wa-secret"}
 
@@ -35,8 +36,6 @@ def settings_env(monkeypatch):
 
 @pytest.fixture
 def engine():
-    # ASSUMPTION: unit tests run on in-memory SQLite with per-domain schemas translated away.
-    # Verify migrations/PG behavior against real Postgres in CI.
     eng = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     ).execution_options(schema_translate_map=SCHEMAS)
@@ -74,7 +73,6 @@ def app(engine):
 
 @pytest.fixture
 def client_factory(app):
-    """Each client has its own cookie jar (use one per logged-in user)."""
     return lambda: TestClient(app, raise_server_exceptions=False)
 
 

@@ -1,12 +1,15 @@
+from collections.abc import Iterable
+
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictError, NotFoundError, UnprocessableError
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.domains.audit.interface import AuditEvent, get_audit
 from app.domains.module_registry.models import Module
 from app.domains.module_registry.repository import ModuleRepository
 from app.domains.module_registry.schemas import (
     ModuleCreate, ModuleRead, ModuleReviewItem, ModuleUpdate,
 )
+from app.domains.plant.interface import get_plants
 from app.domains.rbac.interface import get_rbac
 
 
@@ -20,6 +23,7 @@ class ModuleRegistryService:
         self._repo = ModuleRepository(session)
         self._audit = get_audit(session)
         self._rbac = get_rbac(session)
+        self._plants = get_plants(session)
 
     def list_modules(self) -> list[ModuleRead]:
         return [_read(m) for m in self._repo.list_all()]
@@ -39,7 +43,6 @@ class ModuleRegistryService:
         changes = data.model_dump(exclude_unset=True)
         release = changes.get("release_status", m.release_status)
         deploy = changes.get("deploy_status", m.deploy_status)
-        # ASSUMPTION: a module can only be deployed while released.
         if deploy == "deployed" and release != "released":
             raise UnprocessableError("A module must be released before it is deployed",
                                      code="invalid_status")
@@ -50,11 +53,18 @@ class ModuleRegistryService:
                                       resource_type="module", resource_id=m.key, details=changes))
         return _read(m)
 
-    def review(self, user_id: str) -> list[ModuleReviewItem]:
-        """Module Review displays, it does not decide: status comes from this registry,
-        permission from RBAC. Only released + deployed modules the user may access."""
+    def existing_keys(self, keys: Iterable[str]) -> set[str]:
+        wanted = list(set(keys))
+        return self._repo.keys_in(wanted) if wanted else set()
+
+    def review(self, user_id: str, plant_id: str) -> list[ModuleReviewItem]:
+        plant = self._plants.get_plant(plant_id)
+        if not plant or not plant.is_active:
+            raise NotFoundError("Plant not found")
+        if not self._rbac.is_member(user_id, plant_id):
+            raise ForbiddenError("Not assigned to this plant", code="plant_forbidden")
         visible = self._repo.list_visible()
-        allowed = self._rbac.filter_accessible_modules(user_id, [m.key for m in visible])
+        allowed = self._rbac.filter_accessible_modules(user_id, [m.key for m in visible], plant_id)
         return [ModuleReviewItem(key=m.key, name=m.name, description=m.description,
                                  entry_path=m.entry_path) for m in visible if m.key in allowed]
 

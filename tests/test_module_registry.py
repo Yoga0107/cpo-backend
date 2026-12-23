@@ -4,10 +4,19 @@ def _setup(make_user, login):
     return login("root"), login("bob"), uid
 
 
-def _grant(admin, user_id, codes, role_name):
-    role = admin.post("/api/v1/rbac/roles", json={"name": role_name}).json()["data"]
-    admin.put(f"/api/v1/rbac/roles/{role['id']}/permissions", json={"permission_codes": codes})
-    admin.put(f"/api/v1/rbac/users/{user_id}/roles", json={"role_ids": [role["id"]]})
+def _plant(admin, code):
+    return admin.post("/api/v1/plants", json={"code": code, "name": code.upper()}).json()["data"]["id"]
+
+
+def _release(admin, *keys):
+    for key in keys:
+        admin.post("/api/v1/modules", json={"key": key, "name": key.upper(), "entry_path": f"/{key}"})
+        admin.patch(f"/api/v1/modules/{key}", json={"release_status": "released", "deploy_status": "deployed"})
+
+
+def _assign(admin, user_id, plants):
+    r = admin.put(f"/api/v1/user-management/users/{user_id}/access", json={"plants": plants})
+    assert r.status_code == 200, r.text
 
 
 def test_manage_endpoints_need_permission(make_user, login, client):
@@ -29,19 +38,45 @@ def test_deploy_requires_release(make_user, login):
     assert admin.patch("/api/v1/modules/missing", json={"name": "x"}).status_code == 404
 
 
-def test_review_shows_only_released_deployed_and_permitted(make_user, login):
+def test_review_is_scoped_to_plant_and_filtered_by_status_and_access(make_user, login):
     admin, bob, bob_id = _setup(make_user, login)
-    for key in ("oee", "productivity", "ipmans"):
-        admin.post("/api/v1/modules", json={"key": key, "name": key.upper(), "entry_path": f"/{key}"})
-    admin.patch("/api/v1/modules/oee", json={"release_status": "released", "deploy_status": "deployed"})
-    admin.patch("/api/v1/modules/productivity", json={"release_status": "released", "deploy_status": "deployed"})
-    # bob may access oee and ipmans; ipmans is not released, productivity is not permitted
-    _grant(admin, bob_id, ["oee.access", "ipmans.access"], "limited")
-    keys = [m["key"] for m in bob.get("/api/v1/modules/review").json()["data"]]
-    assert keys == ["oee"]
-    assert set(bob.get("/api/v1/modules/review").json()["data"][0]) == {"key", "name", "description", "entry_path"}
-    assert sorted(m["key"] for m in admin.get("/api/v1/modules/review").json()["data"]) == ["oee", "productivity"]
+    p1, p2 = _plant(admin, "plant-a"), _plant(admin, "plant-b")
+    _release(admin, "oee", "productivity")
+    admin.post("/api/v1/modules", json={"key": "ipmans", "name": "IPMANS"})
+    _assign(admin, bob_id, [
+        {"plant_id": p1, "modules": ["oee", "ipmans"]},
+        {"plant_id": p2, "modules": ["productivity"]},
+    ])
+    first = bob.get("/api/v1/modules/review", params={"plant_id": p1}).json()["data"]
+    second = bob.get("/api/v1/modules/review", params={"plant_id": p2}).json()["data"]
+    assert [m["key"] for m in first] == ["oee"]
+    assert [m["key"] for m in second] == ["productivity"]
+    assert set(first[0]) == {"key", "name", "description", "entry_path"}
+
+
+def test_review_rejects_non_member_unknown_and_inactive_plants(make_user, login):
+    admin, bob, bob_id = _setup(make_user, login)
+    p1, p2 = _plant(admin, "plant-a"), _plant(admin, "plant-b")
+    _release(admin, "oee")
+    _assign(admin, bob_id, [{"plant_id": p1, "modules": ["oee"]}])
+    r = bob.get("/api/v1/modules/review", params={"plant_id": p2})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "plant_forbidden"
+    assert bob.get("/api/v1/modules/review").status_code == 422
+    assert bob.get("/api/v1/modules/review", params={"plant_id": "nope"}).status_code == 404
+    admin.patch(f"/api/v1/plants/{p1}", json={"is_active": False})
+    assert bob.get("/api/v1/modules/review", params={"plant_id": p1}).status_code == 404
+
+
+def test_global_role_access_applies_only_inside_assigned_plants(make_user, login):
+    admin, _, _ = _setup(make_user, login)
+    root_id = admin.get("/api/v1/auth/me").json()["data"]["id"]
+    p1, p2 = _plant(admin, "plant-a"), _plant(admin, "plant-b")
+    _release(admin, "oee")
+    assert admin.get("/api/v1/modules/review", params={"plant_id": p1}).status_code == 403
+    _assign(admin, root_id, [{"plant_id": p1, "modules": []}])
+    assert [m["key"] for m in admin.get("/api/v1/modules/review", params={"plant_id": p1}).json()["data"]] == ["oee"]
+    assert admin.get("/api/v1/modules/review", params={"plant_id": p2}).status_code == 403
 
 
 def test_review_requires_login(client):
-    assert client.get("/api/v1/modules/review").status_code == 401
+    assert client.get("/api/v1/modules/review", params={"plant_id": "x"}).status_code == 401

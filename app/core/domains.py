@@ -1,9 +1,7 @@
-"""Which domains this process serves. Lets one codebase run as a monolith or as split services."""
-ALL_DOMAINS = ("audit", "identity", "auth", "rbac", "module_registry")
+ALL_DOMAINS = ("audit", "identity", "auth", "rbac", "plant", "module_registry", "user_management")
 
 
 def resolve_enabled(spec: str) -> tuple[list[str], bool]:
-    """Return (enabled domains, integrations_enabled)."""
     parts = [p.strip() for p in spec.split(",") if p.strip()]
     if parts == ["*"]:
         return list(ALL_DOMAINS), True

@@ -6,8 +6,10 @@
 | audit | `audit` | none (TODO) | `POST /audit/events` | none |
 | identity | `identity` | none (CLI) | users get/lookup/list/create | audit |
 | auth | `auth` | `/auth/*` | none (TODO: remote session validation) | identity, audit |
-| rbac | `rbac` | `/rbac/*` | `GET /rbac/users/{id}/permissions` | auth, identity, audit |
-| module_registry | `module_registry` | `/modules/*` | none | rbac, auth, audit |
+| rbac | `rbac` | `/rbac/*` | permissions (optional `plant_id`), plants, plant-access, access | auth, identity, audit |
+| plant | `plant` | `/plants/*` | none | rbac, auth, audit |
+| module_registry | `module_registry` | `/modules/*` | none | rbac, plant, auth, audit |
+| user_management | none | `/user-management/*` | none | identity, auth, rbac, plant, module_registry, audit |
 
 External: Workforce Attendance pulls `GET /integrations/v1/workforce-attendance/sync/users`
 (service `workforce_attendance`; full = omit `updated_since`, incremental = pass it, page with

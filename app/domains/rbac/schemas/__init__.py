@@ -1,7 +1,5 @@
 from pydantic import BaseModel, Field
 
-# ASSUMPTION: permission code = "<module>.<resource>.<action>" (e.g. oee.report.read) or the
-# module-level "<module>.access". Replaceable: only this pattern encodes the convention.
 PERMISSION_CODE_PATTERN = r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,2}$"
 
 
@@ -37,7 +35,17 @@ class UserRolesUpdate(BaseModel):
     role_ids: list[str]
 
 
+class PlantAccessUpdate(BaseModel):
+    assignments: dict[str, list[str]]
+    actor_id: str | None = None
+
+
+class UserAccessQuery(BaseModel):
+    user_ids: list[str]
+
+
 __all__ = [
+    "PlantAccessUpdate", "UserAccessQuery",
     "PermissionCreate", "PermissionRead", "RoleCreate", "RoleRead",
     "RolePermissionsUpdate", "UserRolesUpdate",
 ]

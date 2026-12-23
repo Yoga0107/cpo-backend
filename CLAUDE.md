@@ -8,6 +8,7 @@ Prompt context for Claude Code. Read fully before modifying code.
 - **Pattern**: modular monolith now → microservices later (implementation strategy, not target change)
 - **Domain-first**: each domain = own folder + interface + own DB schema; no cross-domain imports, joins, or FKs
 - **Target modules**: OEE, Productivity, IPMANS. Workforce Attendance is an external app, not a CPO module.
+- **Plant-scoped access**: a user is assigned to one or more plants; module access is granted per user per plant.
 - **Data engineering**: Airflow + Spark (off the request-response path)
 
 ## Language Convention
@@ -17,12 +18,15 @@ Everything in English: code, APIs, tables, migrations, docs, prompts, comments, 
 ## Hard Rules (do not violate)
 
 1. **Domain isolation** — business logic, models, repos stay inside their domain folder. Cross-domain communication only via interfaces / DTOs / events.
-2. **Schema-per-domain** — one PostgreSQL, separate schema per domain. No cross-schema joins. Store IDs as references, validate via interface.
+2. **Schema-per-domain** — one PostgreSQL, separate schema per domain. No cross-schema joins. Store IDs as references, validate via interface. Exception: `user_management` is stateless orchestration and owns no schema.
 3. **Extractability** — every domain must be extractable to a standalone service without rewriting logic. Extract only when justified (independent deploy, scale, change isolation).
-4. **Auth ≠ RBAC** — two separate modules. Auth = login/session/password/SSO abstraction. RBAC = user→role→permission + enforcement.
-5. **Module Review displays, doesn't decide** — it combines Module Registry (status) + RBAC (permission). It stores no permission rules of its own.
+4. **Auth ≠ RBAC** — two separate modules. Auth = login/session/password/SSO abstraction. RBAC = user→role→permission, plant membership, per-plant module access, and enforcement.
+5. **Module Review displays, doesn't decide** — it combines Module Registry (status) + Plant (validity) + RBAC (membership and permission). It stores no permission rules of its own.
 6. **Workforce Attendance is external** — owns its own backend/DB, syncs from CPO via REST API (full + incremental, idempotent upsert). Never reads CPO DB directly.
 7. **No blocking on open questions** — see "Open Questions" section. Proceed with a reasonable default, mark with `ASSUMPTION:` or `TODO(decision):`, keep it behind an interface or config so it's replaceable.
+8. **Plant scope is mandatory for module access** — module access is evaluated per plant. A user must be a member of the plant (RBAC) and the plant must be active (Plant domain). Global roles grant system permissions (`rbac.manage`, `plant.manage`, `user_management.manage`, `module_registry.manage`) and apply inside every plant the user is a member of. Plant grants never apply to a plant the user is not a member of.
+9. **Plant owns plants, RBAC owns access** — the Plant domain stores plants only. Membership and per-plant module grants live in RBAC and reference plant IDs without FKs.
+10. **User Management orchestrates only** — it composes Identity, Auth, RBAC, Plant and Module Registry through their interfaces. It validates plants and modules before writing and stores no data of its own.
 
 ## Stack & Constraints
 
@@ -39,7 +43,9 @@ app/
     auth/               # api/, service/, repository/, models/, schemas/, interface.py
     rbac/
     identity/
+    plant/
     module_registry/
+    user_management/    # api/, service/, schemas/ (no models, no schema)
     master_data/
     audit/
     oee/  productivity/  ipmans/   # later
@@ -56,6 +62,7 @@ tests/
 3. **Authorization / RBAC** — user, role, permission, mappings, module-level permission, API enforcement.
 4. **Module Registry & Review** — registry, release/deploy status, permission check, module list API.
 5. **Microservices Readiness** — service contracts, service-to-service auth, DB ownership, async events if needed, independent deploy pipelines, centralized logging/metrics/tracing.
+6. **Plant & User Management** — plant CRUD, user↔plant membership (many-to-many), per-plant module access, plant-scoped Module Review, user management API (create user, list, assign plants and modules).
 
 ## Open Questions (notes only — do not block work)
 
@@ -69,15 +76,23 @@ Treat these as context, not gates. Pick a sensible default, mark it, make it rep
 - Inter-service communication and need for a message broker.
 - Criteria and order for microservice extraction.
 - Ownership of user/role data and identity integration with external apps.
+- Plant-scoped roles (a role limited to one plant) vs the current per-plant module grants.
+- Plant hierarchy (site → plant → line) and whether grants inherit.
+- Effect of deactivating a plant or user on live sessions.
+- User deactivation and password reset by an administrator.
 
 ## Agreed Decisions
 
 - Microservices target, starting from modular monolith.
 - CPO Core first; Auth + RBAC as foundation.
 - Email/username login, local auth, SSO-ready architecture.
-- Module Review shows only released/deployed modules the user has permission for.
+- Module Review shows only released/deployed modules the user has permission for, within one plant the user belongs to.
 - Workforce Attendance is a separate app.
 - Airflow + Spark are data-engineering only.
+- A user can belong to more than one plant.
+- Module access is assigned per user per plant through User Management.
+- Plant is its own domain (`plant` schema); membership and grants live in the `rbac` schema.
+- User Management is the single entry point for assigning plants and module access.
 
 ## Code Conventions
 
@@ -87,6 +102,8 @@ Treat these as context, not gates. Pick a sensible default, mark it, make it rep
 - Consistent response/error shape; API versioning `/api/v1/...`.
 - Passwords: argon2 or bcrypt. Never log secrets, passwords, or tokens.
 - Audit important actions via the Audit interface, never write to its table directly.
+- Endpoints that mutate state commit explicitly before returning.
+- Plant-scoped reads and writes always take an explicit `plant_id`; never infer it.
 
 ## Developer Prompt Guide
 
@@ -143,6 +160,7 @@ Constraints: preserve behavior, add/update tests.
 - Don't join across schemas.
 - Don't put authorization only in frontend.
 - Don't make Module Review store permission rules.
+- Don't store plant membership or module grants in the Plant domain.
 - Don't add K8s/Kafka/service mesh without approval.
 - Don't skip phases in the roadmap.
 

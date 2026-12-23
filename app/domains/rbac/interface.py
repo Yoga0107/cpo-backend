@@ -1,4 +1,3 @@
-"""Public contract of the RBAC domain. Other domains import ONLY from here."""
 from collections.abc import Callable, Iterable
 from typing import Protocol
 
@@ -16,10 +15,18 @@ __all__ = ["RbacInterface", "get_rbac", "require_permission", "bootstrap_admin"]
 
 
 class RbacInterface(Protocol):
-    def get_permissions(self, user_id: str) -> set[str]: ...
-    def has_permission(self, user_id: str, code: str) -> bool: ...
-    def has_module_access(self, user_id: str, module_key: str) -> bool: ...
-    def filter_accessible_modules(self, user_id: str, module_keys: Iterable[str]) -> set[str]: ...
+    def get_permissions(self, user_id: str, plant_id: str | None = None) -> set[str]: ...
+    def has_permission(self, user_id: str, code: str, plant_id: str | None = None) -> bool: ...
+    def has_module_access(self, user_id: str, module_key: str, plant_id: str | None = None) -> bool: ...
+    def filter_accessible_modules(
+        self, user_id: str, module_keys: Iterable[str], plant_id: str | None = None
+    ) -> set[str]: ...
+    def get_user_plants(self, user_id: str) -> list[str]: ...
+    def is_member(self, user_id: str, plant_id: str) -> bool: ...
+    def set_user_plant_access(
+        self, user_id: str, assignments: dict[str, list[str]], actor_id: str | None = None
+    ) -> None: ...
+    def get_user_access(self, user_ids: list[str]) -> dict[str, dict[str, list[str]]]: ...
 
 
 def get_rbac(session: Session) -> RbacInterface:
@@ -28,7 +35,6 @@ def get_rbac(session: Session) -> RbacInterface:
 
 
 def require_permission(code: str) -> Callable[..., Principal]:
-    """Backend enforcement dependency (never rely on frontend-only authorization)."""
 
     def dependency(
         principal: Principal = Depends(get_current_principal), db: Session = Depends(get_db)
@@ -41,5 +47,4 @@ def require_permission(code: str) -> Callable[..., Principal]:
 
 
 def bootstrap_admin(session: Session, user_id: str) -> None:
-    """Seed baseline permissions + admin role for a user (CLI use; caller commits)."""
     RbacService(session).bootstrap_admin(user_id)
