@@ -51,6 +51,12 @@ class RbacService(PermissionDerivations):
     def is_member(self, user_id: str, plant_id: str) -> bool:
         return self._repo.is_member(user_id, plant_id)
 
+    def count_plant_members(self, plant_ids: list[str]) -> dict[str, int]:
+        return self._repo.member_counts(plant_ids)
+
+    def get_plant_access(self, plant_id: str) -> dict[str, list[str]]:
+        return self._repo.plant_access(plant_id)
+
     def get_user_access(self, user_ids: list[str]) -> dict[str, dict[str, list[str]]]:
         return self._repo.access_for_users(user_ids)
 

@@ -23,4 +23,8 @@ class UserDTO(BaseModel):
     updated_at: datetime
 
 
-__all__ = ["UserCreate", "UserDTO"]
+class UserBatchQuery(BaseModel):
+    user_ids: list[str]
+
+
+__all__ = ["UserCreate", "UserDTO", "UserBatchQuery"]

@@ -49,3 +49,25 @@ def test_wrong_secret_is_remote_error(client, monkeypatch):
     with pytest.raises(AppError) as exc:
         RemoteRbacClient("http://testserver", http=client).get_user_plants("x")
     assert exc.value.status_code == 502
+
+
+def test_remote_member_counts_plant_access_and_identity_batch(make_user, login, client, rbac_remote):
+    from app.domains.identity.client import RemoteIdentityClient
+
+    make_user("root", admin=True)
+    uid = make_user("bob")
+    admin = login("root")
+    pid = admin.post("/api/v1/plants", json={"code": "plant-a", "name": "A"}).json()["data"]["id"]
+    rbac_remote.set_user_plant_access(uid, {pid: ["oee"]})
+    assert rbac_remote.count_plant_members([pid, "missing"]) == {pid: 1, "missing": 0}
+    assert rbac_remote.count_plant_members([]) == {}
+    assert rbac_remote.get_plant_access(pid) == {uid: ["oee"]}
+    ident = RemoteIdentityClient("http://testserver", http=client)
+    assert [u.username for u in ident.get_users([uid, "garbage"])] == ["bob"]
+    assert ident.get_users([]) == []
+
+
+def test_new_internal_endpoints_require_service_token(client):
+    assert client.post("/internal/v1/rbac/plants/member-counts", json={"plant_ids": []}).status_code == 401
+    assert client.get("/internal/v1/rbac/plants/x/access").status_code == 401
+    assert client.post("/internal/v1/identity/users/batch", json={"user_ids": []}).status_code == 401

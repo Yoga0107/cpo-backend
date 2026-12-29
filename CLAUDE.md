@@ -93,6 +93,8 @@ Treat these as context, not gates. Pick a sensible default, mark it, make it rep
 - Module access is assigned per user per plant through User Management.
 - Plant is its own domain (`plant` schema); membership and grants live in the `rbac` schema.
 - User Management is the single entry point for assigning plants and module access.
+- Plant Management API (`plant.manage`): list with `q` and `status` filters, per-plant `member_count`, detail, and a members list with granted modules. Counts and members come from RBAC and Identity through their interfaces.
+- Plants are never hard-deleted. Deactivation hides a plant from its members and from Module Review; existing assignments are kept so reactivation restores access.
 
 ## Code Conventions
 
@@ -161,6 +163,7 @@ Constraints: preserve behavior, add/update tests.
 - Don't put authorization only in frontend.
 - Don't make Module Review store permission rules.
 - Don't store plant membership or module grants in the Plant domain.
+- Don't hard-delete plants; deactivate them.
 - Don't add K8s/Kafka/service mesh without approval.
 - Don't skip phases in the roadmap.
 

@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.domains.rbac.models import (
@@ -100,6 +100,29 @@ class RbacRepository:
             for k in keys
         )
         self._s.flush()
+
+    def member_counts(self, plant_ids: list[str]) -> dict[str, int]:
+        counts = {p: 0 for p in plant_ids}
+        if not plant_ids:
+            return counts
+        stmt = (
+            select(UserPlant.plant_id, func.count())
+            .where(UserPlant.plant_id.in_(plant_ids))
+            .group_by(UserPlant.plant_id)
+        )
+        for plant_id, total in self._s.execute(stmt):
+            counts[plant_id] = total
+        return counts
+
+    def plant_access(self, plant_id: str) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {
+            u: [] for u in self._s.scalars(select(UserPlant.user_id).where(UserPlant.plant_id == plant_id))
+        }
+        for user_id, key in self._s.execute(
+            select(UserPlantModule.user_id, UserPlantModule.module_key).where(UserPlantModule.plant_id == plant_id)
+        ):
+            out.setdefault(user_id, []).append(key)
+        return {u: sorted(k) for u, k in out.items()}
 
     def access_for_users(self, user_ids: list[str]) -> dict[str, dict[str, list[str]]]:
         out: dict[str, dict[str, list[str]]] = {u: {} for u in user_ids}

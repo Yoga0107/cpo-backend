@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field, field_validator
 
+from app.domains.identity.interface import UserDTO
+
 
 class PlantCreate(BaseModel):
     code: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{1,31}$")
@@ -23,4 +25,13 @@ class PlantDTO(BaseModel):
     is_active: bool
 
 
-__all__ = ["PlantCreate", "PlantUpdate", "PlantDTO"]
+class PlantAdminRead(PlantDTO):
+    member_count: int = 0
+
+
+class PlantMemberRead(BaseModel):
+    user: UserDTO
+    modules: list[str]
+
+
+__all__ = ["PlantCreate", "PlantUpdate", "PlantDTO", "PlantAdminRead", "PlantMemberRead"]

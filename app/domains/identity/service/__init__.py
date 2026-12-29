@@ -41,6 +41,10 @@ class IdentityService:
         user = self._repo.get(uid) if uid else None
         return to_dto(user) if user else None
 
+    def get_users(self, user_ids: list[str]) -> list[UserDTO]:
+        ids = [u for u in (_parse_uuid(i) for i in user_ids) if u is not None]
+        return [to_dto(u) for u in self._repo.get_many(ids)]
+
     def find_by_login(self, identifier: str) -> UserDTO | None:
         user = self._repo.find_by_login(identifier.strip().lower())
         return to_dto(user) if user else None

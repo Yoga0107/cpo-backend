@@ -7,7 +7,7 @@ from app.core.service_auth import require_service
 from app.domains.auth.interface import Principal, get_current_principal
 from app.domains.rbac.interface import require_permission
 from app.domains.rbac.schemas import (
-    PermissionCreate, PermissionRead, PlantAccessUpdate, RoleCreate, RolePermissionsUpdate, RoleRead,
+    PermissionCreate, PermissionRead, PlantAccessUpdate, PlantMemberCountQuery, RoleCreate, RolePermissionsUpdate, RoleRead,
     UserAccessQuery, UserRolesUpdate,
 )
 from app.domains.rbac.service import RbacService
@@ -96,3 +96,15 @@ def internal_set_plant_access(
 @internal_router.post("/users/access", response_model=ApiResponse[dict])
 def internal_access(data: UserAccessQuery, db: Session = Depends(get_db), _s: str = Depends(require_service())):
     return ok({"access": RbacService(db).get_user_access(data.user_ids)})
+
+
+@internal_router.post("/plants/member-counts", response_model=ApiResponse[dict])
+def internal_member_counts(
+    data: PlantMemberCountQuery, db: Session = Depends(get_db), _s: str = Depends(require_service())
+):
+    return ok({"counts": RbacService(db).count_plant_members(data.plant_ids)})
+
+
+@internal_router.get("/plants/{plant_id}/access", response_model=ApiResponse[dict])
+def internal_plant_access(plant_id: str, db: Session = Depends(get_db), _s: str = Depends(require_service())):
+    return ok({"access": RbacService(db).get_plant_access(plant_id)})

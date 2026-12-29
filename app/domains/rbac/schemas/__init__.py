@@ -40,12 +40,16 @@ class PlantAccessUpdate(BaseModel):
     actor_id: str | None = None
 
 
+class PlantMemberCountQuery(BaseModel):
+    plant_ids: list[str]
+
+
 class UserAccessQuery(BaseModel):
     user_ids: list[str]
 
 
 __all__ = [
-    "PlantAccessUpdate", "UserAccessQuery",
+    "PlantAccessUpdate", "PlantMemberCountQuery", "UserAccessQuery",
     "PermissionCreate", "PermissionRead", "RoleCreate", "RoleRead",
     "RolePermissionsUpdate", "UserRolesUpdate",
 ]

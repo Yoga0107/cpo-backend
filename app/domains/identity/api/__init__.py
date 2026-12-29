@@ -8,11 +8,9 @@ from app.core.exceptions import NotFoundError
 from app.core.response import ApiResponse, ok
 from app.core.service_auth import require_service
 from app.domains.audit.interface import AuditEvent, get_audit
-from app.domains.identity.schemas import UserCreate, UserDTO
+from app.domains.identity.schemas import UserBatchQuery, UserCreate, UserDTO
 from app.domains.identity.service import IdentityService
 
-# Internal only. TODO(decision): public user-management API (needs RBAC permissions + Auth to set
-# initial credentials); users are created via the CLI for now.
 internal_router = APIRouter(prefix="/identity", tags=["identity-internal"])
 
 
@@ -22,6 +20,11 @@ def lookup(login: str, db: Session = Depends(get_db), _s: str = Depends(require_
     if not user:
         raise NotFoundError("User not found")
     return ok(user)
+
+
+@internal_router.post("/users/batch", response_model=ApiResponse[list[UserDTO]])
+def batch_users(data: UserBatchQuery, db: Session = Depends(get_db), _s: str = Depends(require_service())):
+    return ok(IdentityService(db).get_users(data.user_ids))
 
 
 @internal_router.get("/users/{user_id}", response_model=ApiResponse[UserDTO])
