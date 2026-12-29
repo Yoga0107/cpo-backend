@@ -17,10 +17,11 @@ _manage = require_permission("module_registry.manage")
 @router.get("/review", response_model=ApiResponse[list[ModuleReviewItem]])
 def review(
     plant_id: str,
+    include_upcoming: bool = False,
     principal: Principal = Depends(get_current_principal),
     db: Session = Depends(get_db),
 ):
-    return ok(ModuleRegistryService(db).review(principal.user_id, plant_id))
+    return ok(ModuleRegistryService(db).review(principal.user_id, plant_id, include_upcoming))
 
 
 @router.get("", response_model=ApiResponse[list[ModuleRead]])

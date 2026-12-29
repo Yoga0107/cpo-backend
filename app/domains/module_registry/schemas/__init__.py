@@ -30,13 +30,16 @@ class ModuleRead(BaseModel):
     deploy_status: str
 
 
+ReviewStatus = Literal["active", "in_development", "coming_soon"]
+
+
 class ModuleReviewItem(BaseModel):
-    """What Module Review shows a user: no status internals, no permission rules."""
 
     key: str
     name: str
     description: str | None
     entry_path: str | None
+    status: ReviewStatus = "active"
 
 
 __all__ = ["ModuleCreate", "ModuleUpdate", "ModuleRead", "ModuleReviewItem"]

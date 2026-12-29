@@ -51,7 +51,8 @@ def test_review_is_scoped_to_plant_and_filtered_by_status_and_access(make_user, 
     second = bob.get("/api/v1/modules/review", params={"plant_id": p2}).json()["data"]
     assert [m["key"] for m in first] == ["oee"]
     assert [m["key"] for m in second] == ["productivity"]
-    assert set(first[0]) == {"key", "name", "description", "entry_path"}
+    assert set(first[0]) == {"key", "name", "description", "entry_path", "status"}
+    assert first[0]["status"] == "active"
 
 
 def test_review_rejects_non_member_unknown_and_inactive_plants(make_user, login):
@@ -80,3 +81,19 @@ def test_global_role_access_applies_only_inside_assigned_plants(make_user, login
 
 def test_review_requires_login(client):
     assert client.get("/api/v1/modules/review", params={"plant_id": "x"}).status_code == 401
+
+
+def test_review_can_include_upcoming_modules_for_display_only(make_user, login):
+    admin, bob, bob_id = _setup(make_user, login)
+    p1 = _plant(admin, "plant-a")
+    _release(admin, "oee")
+    admin.post("/api/v1/modules", json={"key": "qms", "name": "Quality", "entry_path": "/qms"})
+    admin.post("/api/v1/modules", json={"key": "energy", "name": "Energy"})
+    admin.patch("/api/v1/modules/qms", json={"release_status": "in_development"})
+    _assign(admin, bob_id, [{"plant_id": p1, "modules": ["oee"]}])
+    default = bob.get("/api/v1/modules/review", params={"plant_id": p1}).json()["data"]
+    assert [m["key"] for m in default] == ["oee"]
+    full = bob.get("/api/v1/modules/review", params={"plant_id": p1, "include_upcoming": True}).json()["data"]
+    assert [(m["key"], m["status"], m["entry_path"]) for m in full] == [
+        ("oee", "active", "/oee"), ("energy", "coming_soon", None), ("qms", "in_development", None)]
+    assert bob.get("/api/v1/modules/review", params={"plant_id": "nope", "include_upcoming": True}).status_code == 404

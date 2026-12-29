@@ -57,7 +57,9 @@ class ModuleRegistryService:
         wanted = list(set(keys))
         return self._repo.keys_in(wanted) if wanted else set()
 
-    def review(self, user_id: str, plant_id: str) -> list[ModuleReviewItem]:
+    def review(
+        self, user_id: str, plant_id: str, include_upcoming: bool = False
+    ) -> list[ModuleReviewItem]:
         plant = self._plants.get_plant(plant_id)
         if not plant or not plant.is_active:
             raise NotFoundError("Plant not found")
@@ -65,8 +67,17 @@ class ModuleRegistryService:
             raise ForbiddenError("Not assigned to this plant", code="plant_forbidden")
         visible = self._repo.list_visible()
         allowed = self._rbac.filter_accessible_modules(user_id, [m.key for m in visible], plant_id)
-        return [ModuleReviewItem(key=m.key, name=m.name, description=m.description,
-                                 entry_path=m.entry_path) for m in visible if m.key in allowed]
+        items = [ModuleReviewItem(key=m.key, name=m.name, description=m.description,
+                                  entry_path=m.entry_path) for m in visible if m.key in allowed]
+        if include_upcoming:
+            items += [
+                ModuleReviewItem(
+                    key=m.key, name=m.name, description=m.description, entry_path=None,
+                    status="coming_soon" if m.release_status == "planned" else "in_development",
+                )
+                for m in self._repo.list_not_live()
+            ]
+        return items
 
 
 __all__ = ["ModuleRegistryService"]

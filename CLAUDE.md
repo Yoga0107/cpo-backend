@@ -86,7 +86,7 @@ Treat these as context, not gates. Pick a sensible default, mark it, make it rep
 - Microservices target, starting from modular monolith.
 - CPO Core first; Auth + RBAC as foundation.
 - Email/username login, local auth, SSO-ready architecture.
-- Module Review shows only released/deployed modules the user has permission for, within one plant the user belongs to.
+- Module Review shows only released/deployed modules the user has permission for, within one plant the user belongs to. With `include_upcoming=true` it also lists non-live modules as display-only roadmap cards (`in_development` / `coming_soon`, no entry path, no permission check).
 - Workforce Attendance is a separate app.
 - Airflow + Spark are data-engineering only.
 - A user can belong to more than one plant.

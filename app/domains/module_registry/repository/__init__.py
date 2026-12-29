@@ -25,6 +25,12 @@ class ModuleRepository:
         )
         return list(self._s.scalars(stmt.order_by(Module.key)))
 
+    def list_not_live(self) -> list[Module]:
+        stmt = select(Module).where(
+            (Module.release_status != "released") | (Module.deploy_status != "deployed")
+        )
+        return list(self._s.scalars(stmt.order_by(Module.key)))
+
     def keys_in(self, keys: list[str]) -> set[str]:
         return set(self._s.scalars(select(Module.key).where(Module.key.in_(keys))))
 
