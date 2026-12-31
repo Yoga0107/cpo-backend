@@ -31,6 +31,11 @@ class UserManagementService:
         missing_modules = sorted(wanted - self._registry.existing_keys(wanted))
         if missing_modules:
             raise NotFoundError("Unknown modules", code="module_not_found", details=missing_modules)
+        global_modules = sorted(self._registry.global_keys(wanted))
+        if global_modules:
+            raise UnprocessableError(
+                "Global modules cannot be granted per plant", code="module_not_plant_scoped", details=global_modules
+            )
         return {p.plant_id: sorted(set(p.modules)) for p in plants}
 
     @staticmethod

@@ -16,10 +16,12 @@ DEFAULT_PERMISSIONS = {
     "oee.access": "Open the OEE module",
     "productivity.access": "Open the Productivity module",
     "ipmans.access": "Open the IPMANS module",
-    "plant.manage": "Manage plants",
+    "plant_management.access": "Open the Plant Management module",
     "user_management.manage": "Manage users, plant assignments and module access",
 }
 ADMIN_ROLE = "admin"
+RESTRICTED_PERMISSIONS = {"plant_management.access"}
+PLANT_MANAGEMENT_ROLE = "plant-management"
 
 
 def _uuid(value: str, what: str) -> uuid.UUID:
@@ -130,6 +132,40 @@ class RbacService(PermissionDerivations):
                                       resource_type="user", resource_id=user_id,
                                       details={"assignments": normalized}))
 
+    def _ensure_plant_management_role(self) -> None:
+        perm = self._repo.get_permission_by_code("plant_management.access")
+        role = self._repo.get_role_by_name(PLANT_MANAGEMENT_ROLE) or self._repo.add_role(
+            Role(name=PLANT_MANAGEMENT_ROLE, description="Access to the Plant Management module", is_system=True)
+        )
+        current = {p.id for p in self._repo.get_permissions_by_codes(self._repo.role_permission_codes().get(role.id, []))}
+        self._repo.set_role_permissions(role.id, [*current, perm.id] if perm.id not in current else list(current))
+
+    def grant_role(self, user_id: str, role_name: str, actor_id: str | None = None) -> None:
+        if not self._identity.get_user(user_id):
+            raise NotFoundError("User not found")
+        role = self._repo.get_role_by_name(role_name)
+        if not role:
+            raise NotFoundError("Role not found", code="role_not_found")
+        current = self._repo.user_role_ids(user_id)
+        if role.id not in current:
+            self._repo.set_user_roles(user_id, [*current, role.id])
+        self._audit.record(AuditEvent(action="rbac.role_granted", actor_id=actor_id, resource_type="user",
+                                      resource_id=user_id, details={"role": role_name}))
+
+    def revoke_role(self, user_id: str, role_name: str, actor_id: str | None = None) -> None:
+        role = self._repo.get_role_by_name(role_name)
+        if not role:
+            raise NotFoundError("Role not found", code="role_not_found")
+        self._repo.set_user_roles(user_id, [r for r in self._repo.user_role_ids(user_id) if r != role.id])
+        self._audit.record(AuditEvent(action="rbac.role_revoked", actor_id=actor_id, resource_type="user",
+                                      resource_id=user_id, details={"role": role_name}))
+
+    def role_member_ids(self, role_name: str) -> list[str]:
+        role = self._repo.get_role_by_name(role_name)
+        if not role:
+            raise NotFoundError("Role not found", code="role_not_found")
+        return self._repo.user_ids_with_role(role.id)
+
     def bootstrap_admin(self, user_id: str) -> None:
         if not self._identity.get_user(user_id):
             raise NotFoundError("User not found")
@@ -139,7 +175,10 @@ class RbacService(PermissionDerivations):
         role = self._repo.get_role_by_name(ADMIN_ROLE) or self._repo.add_role(
             Role(name=ADMIN_ROLE, description="Full access", is_system=True)
         )
-        self._repo.set_role_permissions(role.id, [p.id for p in self._repo.list_permissions()])
+        self._repo.set_role_permissions(
+            role.id, [p.id for p in self._repo.list_permissions() if p.code not in RESTRICTED_PERMISSIONS]
+        )
+        self._ensure_plant_management_role()
         current = self._repo.user_role_ids(user_id)
         if role.id not in current:
             self._repo.set_user_roles(user_id, [*current, role.id])

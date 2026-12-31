@@ -24,6 +24,7 @@ class Module(Base):
     description: Mapped[str | None] = mapped_column(String(512), nullable=True)
     release_status: Mapped[str] = mapped_column(String(16), nullable=False, default="planned")
     deploy_status: Mapped[str] = mapped_column(String(16), nullable=False, default="not_deployed")
+    scope: Mapped[str] = mapped_column(String(8), nullable=False, default="plant")
     entry_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -35,6 +36,7 @@ class Module(Base):
             "release_status IN ('planned','in_development','released')", name="release_status_valid"
         ),
         CheckConstraint("deploy_status IN ('not_deployed','deployed')", name="deploy_status_valid"),
+        CheckConstraint("scope IN ('plant','global')", name="scope_valid"),
     )
 
 

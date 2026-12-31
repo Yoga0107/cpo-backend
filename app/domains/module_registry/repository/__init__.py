@@ -31,6 +31,9 @@ class ModuleRepository:
         )
         return list(self._s.scalars(stmt.order_by(Module.key)))
 
+    def global_keys_in(self, keys: list[str]) -> set[str]:
+        return set(self._s.scalars(select(Module.key).where(Module.key.in_(keys), Module.scope == "global")))
+
     def keys_in(self, keys: list[str]) -> set[str]:
         return set(self._s.scalars(select(Module.key).where(Module.key.in_(keys))))
 

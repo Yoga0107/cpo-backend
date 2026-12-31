@@ -98,9 +98,11 @@ PASSWORD = "correct-horse-battery"
 def make_user(db):
     from app.cli import create_user
 
-    def make(username="alice", admin=False, password=PASSWORD):
+    def make(username="alice", admin=False, password=PASSWORD, plant_manager=None):
+        manager = admin if plant_manager is None else plant_manager
         uid = create_user(db, email=f"{username}@example.com", username=username,
-                          password=password, admin=admin)
+                          password=password, admin=admin or manager,
+                          roles=["plant-management"] if manager else None)
         db.commit()
         return uid
 

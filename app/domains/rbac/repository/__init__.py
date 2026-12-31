@@ -77,6 +77,9 @@ class RbacRepository:
         )
         return list(self._s.scalars(stmt))
 
+    def user_ids_with_role(self, role_id: uuid.UUID) -> list[str]:
+        return list(self._s.scalars(select(UserRole.user_id).where(UserRole.role_id == role_id).order_by(UserRole.user_id)))
+
     def user_plant_ids(self, user_id: str) -> list[str]:
         stmt = select(UserPlant.plant_id).where(UserPlant.user_id == user_id).order_by(UserPlant.plant_id)
         return list(self._s.scalars(stmt))

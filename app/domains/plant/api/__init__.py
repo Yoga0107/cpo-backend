@@ -12,7 +12,7 @@ from app.domains.plant.service.admin import PlantAdminService
 from app.domains.rbac.interface import get_rbac, require_permission
 
 router = APIRouter(prefix="/plants", tags=["plant"])
-_manage = require_permission("plant.manage")
+_manage = require_permission("plant_management.access")
 
 
 @router.get("/me", response_model=ApiResponse[list[PlantDTO]])

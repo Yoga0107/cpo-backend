@@ -11,7 +11,9 @@ from app.domains.auth.interface import Principal, get_current_principal
 from app.domains.rbac.client import RemoteRbacClient
 from app.domains.rbac.service import RbacService
 
-__all__ = ["RbacInterface", "get_rbac", "require_permission", "bootstrap_admin"]
+__all__ = [
+    "RbacInterface", "get_rbac", "require_permission", "bootstrap_admin", "grant_role", "revoke_role", "role_member_ids",
+]
 
 
 class RbacInterface(Protocol):
@@ -50,3 +52,15 @@ def require_permission(code: str) -> Callable[..., Principal]:
 
 def bootstrap_admin(session: Session, user_id: str) -> None:
     RbacService(session).bootstrap_admin(user_id)
+
+
+def grant_role(session: Session, user_id: str, role_name: str, actor_id: str | None = None) -> None:
+    RbacService(session).grant_role(user_id, role_name, actor_id)
+
+
+def revoke_role(session: Session, user_id: str, role_name: str, actor_id: str | None = None) -> None:
+    RbacService(session).revoke_role(user_id, role_name, actor_id)
+
+
+def role_member_ids(session: Session, role_name: str) -> list[str]:
+    return RbacService(session).role_member_ids(role_name)

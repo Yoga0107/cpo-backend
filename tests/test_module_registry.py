@@ -51,7 +51,7 @@ def test_review_is_scoped_to_plant_and_filtered_by_status_and_access(make_user, 
     second = bob.get("/api/v1/modules/review", params={"plant_id": p2}).json()["data"]
     assert [m["key"] for m in first] == ["oee"]
     assert [m["key"] for m in second] == ["productivity"]
-    assert set(first[0]) == {"key", "name", "description", "entry_path", "status"}
+    assert set(first[0]) == {"key", "name", "description", "entry_path", "status", "scope"}
     assert first[0]["status"] == "active"
 
 
@@ -62,7 +62,7 @@ def test_review_rejects_non_member_unknown_and_inactive_plants(make_user, login)
     _assign(admin, bob_id, [{"plant_id": p1, "modules": ["oee"]}])
     r = bob.get("/api/v1/modules/review", params={"plant_id": p2})
     assert r.status_code == 403 and r.json()["error"]["code"] == "plant_forbidden"
-    assert bob.get("/api/v1/modules/review").status_code == 422
+    assert bob.get("/api/v1/modules/review").json()["data"] == []
     assert bob.get("/api/v1/modules/review", params={"plant_id": "nope"}).status_code == 404
     admin.patch(f"/api/v1/plants/{p1}", json={"is_active": False})
     assert bob.get("/api/v1/modules/review", params={"plant_id": p1}).status_code == 404

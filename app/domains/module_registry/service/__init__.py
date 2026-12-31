@@ -14,7 +14,7 @@ from app.domains.rbac.interface import get_rbac
 
 
 def _read(m: Module) -> ModuleRead:
-    return ModuleRead(key=m.key, name=m.name, description=m.description, entry_path=m.entry_path,
+    return ModuleRead(key=m.key, scope=m.scope, name=m.name, description=m.description, entry_path=m.entry_path,
                       release_status=m.release_status, deploy_status=m.deploy_status)
 
 
@@ -57,22 +57,31 @@ class ModuleRegistryService:
         wanted = list(set(keys))
         return self._repo.keys_in(wanted) if wanted else set()
 
+    def global_keys(self, keys: Iterable[str]) -> set[str]:
+        wanted = list(set(keys))
+        return self._repo.global_keys_in(wanted) if wanted else set()
+
     def review(
-        self, user_id: str, plant_id: str, include_upcoming: bool = False
+        self, user_id: str, plant_id: str | None = None, include_upcoming: bool = False
     ) -> list[ModuleReviewItem]:
-        plant = self._plants.get_plant(plant_id)
-        if not plant or not plant.is_active:
-            raise NotFoundError("Plant not found")
-        if not self._rbac.is_member(user_id, plant_id):
-            raise ForbiddenError("Not assigned to this plant", code="plant_forbidden")
-        visible = self._repo.list_visible()
-        allowed = self._rbac.filter_accessible_modules(user_id, [m.key for m in visible], plant_id)
+        if plant_id is not None:
+            plant = self._plants.get_plant(plant_id)
+            if not plant or not plant.is_active:
+                raise NotFoundError("Plant not found")
+            if not self._rbac.is_member(user_id, plant_id):
+                raise ForbiddenError("Not assigned to this plant", code="plant_forbidden")
+        live = self._repo.list_visible()
+        global_live = [m for m in live if m.scope == "global"]
+        allowed = self._rbac.filter_accessible_modules(user_id, [m.key for m in global_live])
+        if plant_id is not None:
+            plant_live = [m for m in live if m.scope == "plant"]
+            allowed |= self._rbac.filter_accessible_modules(user_id, [m.key for m in plant_live], plant_id)
         items = [ModuleReviewItem(key=m.key, name=m.name, description=m.description,
-                                  entry_path=m.entry_path) for m in visible if m.key in allowed]
+                                  entry_path=m.entry_path, scope=m.scope) for m in live if m.key in allowed]
         if include_upcoming:
             items += [
                 ModuleReviewItem(
-                    key=m.key, name=m.name, description=m.description, entry_path=None,
+                    key=m.key, name=m.name, description=m.description, entry_path=None, scope=m.scope,
                     status="coming_soon" if m.release_status == "planned" else "in_development",
                 )
                 for m in self._repo.list_not_live()

@@ -10,6 +10,7 @@ __all__ = ["ModuleRegistryInterface", "get_registry"]
 
 class ModuleRegistryInterface(Protocol):
     def existing_keys(self, keys: Iterable[str]) -> set[str]: ...
+    def global_keys(self, keys: Iterable[str]) -> set[str]: ...
 
 
 def get_registry(session: Session) -> ModuleRegistryInterface:
